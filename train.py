@@ -1,30 +1,51 @@
-# فایل: C:\Users\nader\Desktop\api\train.py
+from pathlib import Path
+
+import joblib
 import pandas as pd
-from keras.layers import Dense
-from keras.models import Sequential
-import pickle
-import numpy as np
-import os
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sklearn.model_selection import train_test_split
 
-# ساخت داده مصنوعی (چون شاید فایل csv را نداشته باشید)
-# اگر فایل csv دارید خط بعد را پاک کنید و pd.read_csv بزنید
-df = pd.DataFrame(np.random.rand(100, 6), columns=['f1','f2','f3','f4','f5','out1'])
+BASE_DIR = Path(__file__).resolve().parent
+DATA_PATH = BASE_DIR / "co21.csv"
+MODEL_DIR = BASE_DIR / "models"
+MODEL_PATH = MODEL_DIR / "co2_model.joblib"
+FEATURES = ["engine", "cylandr", "fuelcomb"]
+TARGET = "out1"
 
-x = df.drop(columns=['out1'])
-y = df['out1']
 
-model = Sequential()
-model.add(Dense(20, input_dim=5, activation='relu'))
-model.add(Dense(1))
-model.compile(optimizer='adam', loss='mse')
+def main():
+    if not DATA_PATH.exists():
+        raise FileNotFoundError(f"Dataset not found: {DATA_PATH}")
 
-model.fit(x, y, epochs=5, verbose=0)
+    df = pd.read_csv(DATA_PATH)
+    required_columns = FEATURES + [TARGET]
+    missing_columns = [column for column in required_columns if column not in df.columns]
+    if missing_columns:
+        raise ValueError(f"Missing columns in dataset: {missing_columns}")
 
-# ذخیره مدل در مسیر جاری
-current_path = os.path.dirname(os.path.abspath(__file__))
-save_path = os.path.join(current_path, 'co2_model.pkl')
+    df = df[required_columns].dropna()
+    if len(df) < 5:
+        raise ValueError("At least five complete rows are required for training.")
 
-with open(save_path, 'wb') as f:
-    pickle.dump(model, f)
+    X = df[FEATURES]
+    y = df[TARGET]
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.2, random_state=42
+    )
 
-print(f"مدل با موفقیت در این مسیر ساخته شد: {save_path}")
+    model = LinearRegression()
+    model.fit(X_train, y_train)
+
+    predictions = model.predict(X_test)
+    print(f"MAE: {mean_absolute_error(y_test, predictions):.3f}")
+    print(f"RMSE: {mean_squared_error(y_test, predictions) ** 0.5:.3f}")
+    print(f"R2: {r2_score(y_test, predictions):.3f}")
+
+    MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    joblib.dump(model, MODEL_PATH)
+    print(f"Model saved to: {MODEL_PATH}")
+
+
+if __name__ == "__main__":
+    main()
